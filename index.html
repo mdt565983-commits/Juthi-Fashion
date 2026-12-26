@@ -14,6 +14,8 @@ button{font:inherit;background:#b4235a;color:#fff;border:0;border-radius:6px;pad
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.row .info{flex:1;min-width:160px}.row img{width:64px;height:64px}
 .badge{padding:3px 10px;border-radius:20px;font-size:13px;background:#fff0c2}
 .Confirmed{background:#dbeafe}.Shipped{background:#ede2ff}.Delivered{background:#d5f2de}.Cancelled{background:#fbdcdc}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.tabs button{background:#e3efea;color:#17302a}.tabs button.on{background:#0f5c4a;color:#fff}
+.slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin-bottom:14px}.slides img{flex:0 0 100%;aspect-ratio:5/2;scroll-snap-align:start}
 </style>
 <header><b>Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
@@ -21,7 +23,7 @@ button{font:inherit;background:#b4235a;color:#fff;border:0;border-radius:6px;pad
 // এই তিনটি বসান
 const URL_='https://eshznziavqydhbssfdwu.supabase.co', KEY='sb_publishable_S_QyvLfBN6oHE9tbuC9ysg_9uBCE1Zf', BKASH='01965857079';
 const db=supabase.createClient(URL_,KEY), m=document.getElementById('m');
-let user=null, admin=false, items=[], cart=[], page='shop', edit=null;
+let user=null, admin=false, items=[], cart=[], page='shop', edit=null, tab='dash', banners=[];
 try{cart=JSON.parse(localStorage.getItem('cart'))||[]}catch(e){}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const $=id=>document.getElementById(id), val=id=>$(id).value.trim();
@@ -33,7 +35,8 @@ async function go(p){
  admin=user?ok(await db.rpc('is_admin')):false;
  $('nav').innerHTML=user?`${admin?`<button onclick="go('admin')">অ্যাডমিন</button>`:''} <button onclick="out()">লগআউট</button>`:'';
  items=ok(await db.from('products').select().eq('active',true).order('id',{ascending:false}));
- if(p==='shop'){m.innerHTML=`<input placeholder="পণ্য খুঁজুন" oninput="list(this.value)"><div class="grid" id="g"></div>`;list('')}
+ banners=(await db.from('banners').select().order('id',{ascending:false})).data||[];
+ if(p==='shop'){m.innerHTML=`${banners.length?`<div class="slides">${banners.map(b=>`<img src="${esc(b.img)}" alt="ব্যানার">`).join('')}</div>`:''}<input placeholder="পণ্য খুঁজুন" oninput="list(this.value)"><div class="grid" id="g"></div>`;list('')}
  if(p==='login')m.innerHTML=`<div class="box"><input id="em" type="email" placeholder="ইমেইল"> <input id="pw" type="password" placeholder="পাসওয়ার্ড (৬+)"><br><button onclick="auth()">অ্যাডমিন লগইন</button></div>`;
  if(p==='cart')showCart();
  if(p==='admin'){if(admin)await showOrders();else go('login')}
@@ -59,11 +62,20 @@ async function showOrders(){
  const x=items.find(p=>p.id===edit)||{};
  const stat=(t,v)=>`<div class="stat">${t}<b>${v}</b></div>`;
  const field=(t,id,type,v)=>`<label>${t}<input id="${id}" type="${type}" value="${esc(v)}"></label>`;
- m.innerHTML=`<div class="stats">${stat('মোট অর্ডার',o.length)}${stat('নতুন অর্ডার',o.filter(r=>r.status==='Pending').length)}${stat('ডেলিভারি বিক্রি','৳'+o.filter(r=>r.status==='Delivered').reduce((s,r)=>s+r.total,0))}${stat('মোট পণ্য',items.length)}</div>
- <div class="box"><h3>${edit?'পণ্য এডিট করুন':'নতুন পণ্য যোগ করুন'}</h3><div class="form">${field('নাম','n','text',x.name)}<label>ধরন<select id="c"><option value="churi">চুড়ি</option><option value="jama" ${x.cat==='jama'?'selected':''}>জামা</option></select></label>${field('দাম (৳)','pr','number',x.price)}${field('স্টক','st','number',x.stock)}${field('সাইজ (কমা দিয়ে)','sz','text',x.sizes)}<label>ছবি<input id="f" type="file" accept="image/*"></label><button onclick="saveP()">সেভ করুন</button>${edit?`<button onclick="edit=null;go('admin')">বাতিল</button>`:''}</div></div>
- <h3>পণ্য</h3>${items.map(p=>`<div class="box row">${p.img?`<img src="${esc(p.img)}" alt="">`:''}<div class="info"><b>${esc(p.name)}</b><br>৳${p.price}, স্টক ${p.stock}</div><button onclick="edit=${p.id};go('admin')">এডিট</button><button onclick="if(this.dataset.sure){del(${p.id})}else{this.dataset.sure=1;this.textContent='নিশ্চিত?'}">মুছুন</button></div>`).join('')}
- <h3>অর্ডার</h3>${o.map(r=>`<div class="box row"><div class="info"><b>#${r.id}</b> <span class="badge ${esc(r.status)}">${esc(r.status)}</span><br>${r.items.map(i=>esc(`${i.name} ${i.size} × ${i.qty}`)).join('<br>')}<br>${esc(r.name)}, <a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>, ${esc(r.address)}<br><b>৳${r.total}</b> ${esc(r.pay)} ${esc(r.trx)}</div><select onchange="status(${r.id},this.value)">${['Pending','Confirmed','Shipped','Delivered','Cancelled'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'<p>এখনো কোনো অর্ডার নেই</p>'}`;
+ const dash=`<div class="stats">${stat('মোট অর্ডার',o.length)}${stat('নতুন অর্ডার',o.filter(r=>r.status==='Pending').length)}${stat('ডেলিভারি বিক্রি','৳'+o.filter(r=>r.status==='Delivered').reduce((s,r)=>s+r.total,0))}${stat('মোট পণ্য',items.length)}</div>`;
+ const prod=`<div class="box"><h3>${edit?'পণ্য এডিট করুন':'নতুন পণ্য যোগ করুন'}</h3><div class="form">${field('নাম','n','text',x.name)}<label>ধরন<select id="c"><option value="churi">চুড়ি</option><option value="jama" ${x.cat==='jama'?'selected':''}>জামা</option></select></label>${field('দাম (৳)','pr','number',x.price)}${field('স্টক','st','number',x.stock)}${field('সাইজ (কমা দিয়ে)','sz','text',x.sizes)}<label>ছবি<input id="f" type="file" accept="image/*"></label><button onclick="saveP()">সেভ করুন</button>${edit?`<button onclick="edit=null;go('admin')">বাতিল</button>`:''}</div></div>
+ <h3>পণ্য</h3>${items.map(p=>`<div class="box row">${p.img?`<img src="${esc(p.img)}" alt="">`:''}<div class="info"><b>${esc(p.name)}</b><br>৳${p.price}, স্টক ${p.stock}</div><button onclick="edit=${p.id};go('admin')">এডিট</button><button onclick="if(this.dataset.sure){del(${p.id})}else{this.dataset.sure=1;this.textContent='নিশ্চিত?'}">মুছুন</button></div>`).join('')}`;
+ const ord=`${o.map(r=>`<div class="box row"><div class="info"><b>#${r.id}</b> <span class="badge ${esc(r.status)}">${esc(r.status)}</span><br>${r.items.map(i=>esc(`${i.name} ${i.size} × ${i.qty}`)).join('<br>')}<br>${esc(r.name)}, <a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>, ${esc(r.address)}<br><b>৳${r.total}</b> ${esc(r.pay)} ${esc(r.trx)}</div><select onchange="status(${r.id},this.value)">${['Pending','Confirmed','Shipped','Delivered','Cancelled'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'<p>এখনো কোনো অর্ডার নেই</p>'}`;
+ const ban=`<div class="box"><h3>নতুন ব্যানার</h3><p>চওড়া ছবি দিন (যেমন ১২০০×৪৮০)</p><input id="bf" type="file" accept="image/*"> <button onclick="addBanner()">আপলোড করুন</button></div>${banners.map(b=>`<div class="box"><img src="${esc(b.img)}" alt="" style="aspect-ratio:5/2"><button onclick="delBanner(${b.id})">মুছুন</button></div>`).join('')}`;
+ const tabs={dash:['ড্যাশবোর্ড',dash],prod:['পণ্য',prod],ord:['অর্ডার',ord],ban:['ব্যানার',ban]};
+ m.innerHTML=`<div class="tabs">${Object.entries(tabs).map(([k,v])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';go('admin')">${v[0]}</button>`).join('')}</div>${tabs[tab][1]}`;
 }
+async function addBanner(){
+ const f=$('bf').files[0];if(!f)return alert('ছবি দিন');
+ const path='banner-'+Date.now()+'.'+f.name.split('.').pop();ok(await db.storage.from('images').upload(path,f));
+ ok(await db.from('banners').insert({img:db.storage.from('images').getPublicUrl(path).data.publicUrl}));go('admin');
+}
+async function delBanner(id){ok(await db.from('banners').delete().eq('id',id));go('admin')}
 async function saveP(){
  const row={name:val('n'),cat:val('c'),price:+val('pr'),stock:+val('st'),sizes:val('sz')}, f=$('f').files[0];
  if(!row.name)return alert('নাম দিন');
