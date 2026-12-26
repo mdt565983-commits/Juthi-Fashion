@@ -1,0 +1,67 @@
+<!doctype html><html lang="bn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Juthi Fashion</title>
+<style>
+body{margin:0;font-family:sans-serif;background:#fbfdfb;color:#17302a}
+header{background:#0f5c4a;padding:14px 4%;display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:8px dotted #e8b634}
+header b{color:#fff;font-size:26px;margin-right:auto}main{max-width:1050px;margin:auto;padding:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px}
+.box{border:1px solid #cfe0d9;border-radius:10px;padding:12px;background:#fff;margin-bottom:12px}
+img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
+input,select,textarea{font:inherit;padding:8px;margin:4px 0;border:1px solid #9bb8ae;border-radius:6px;max-width:100%;box-sizing:border-box}
+button{font:inherit;background:#b4235a;color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
+</style>
+<header><b>Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script>
+// এই তিনটি বসান
+const URL_='YOUR_SUPABASE_URL', KEY='YOUR_PUBLISHABLE_KEY', BKASH='01XXXXXXXXX';
+const db=supabase.createClient(URL_,KEY), m=document.getElementById('m');
+let user=null, admin=false, items=[], cart=[], page='shop', edit=null;
+try{cart=JSON.parse(localStorage.getItem('cart'))||[]}catch(e){}
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const $=id=>document.getElementById(id), val=id=>$(id).value.trim();
+const save=()=>{try{localStorage.setItem('cart',JSON.stringify(cart))}catch(e){}};
+const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
+async function go(p){
+ page=p;
+ user=(await db.auth.getSession()).data.session?.user||null;
+ admin=user?ok(await db.rpc('is_admin')):false;
+ $('nav').innerHTML=user?`${admin?`<button onclick="go('admin')">অ্যাডমিন</button>`:''} <button onclick="out()">লগআউট</button>`:'';
+ items=ok(await db.from('products').select().eq('active',true).order('id',{ascending:false}));
+ if(p==='shop'){m.innerHTML=`<input placeholder="পণ্য খুঁজুন" oninput="list(this.value)"><div class="grid" id="g"></div>`;list('')}
+ if(p==='login')m.innerHTML=`<div class="box"><input id="em" type="email" placeholder="ইমেইল"> <input id="pw" type="password" placeholder="পাসওয়ার্ড (৬+)"><br><button onclick="auth()">অ্যাডমিন লগইন</button></div>`;
+ if(p==='cart')showCart();
+ if(p==='admin'){if(admin)await showOrders();else go('login')}
+}
+function list(s){
+ $('g').innerHTML=items.filter(p=>(p.name+(p.cat==='churi'?' চুড়ি':' জামা')).toLowerCase().includes(s.toLowerCase())).map(p=>`<div class="box">${p.img?`<img src="${esc(p.img)}" alt="">`:''}<h3>${esc(p.name)}</h3><b>৳${p.price}</b><br>${p.stock<1?'স্টক শেষ':`${p.sizes?`<select id="s${p.id}">${p.sizes.split(',').map(z=>`<option>${esc(z.trim())}</option>`).join('')}</select>`:''} <button onclick="add(${p.id})">কার্টে নিন</button>`}</div>`).join('')||'কোনো পণ্য নেই';
+}
+function add(id){const size=$('s'+id)?.value||'';const c=cart.find(x=>x.id===id&&x.size===size);c?c.qty++:cart.push({id,size,qty:1});save();alert('কার্টে যোগ হয়েছে')}
+function showCart(){
+ let sum=0;
+ const rows=cart.map((c,n)=>{const p=items.find(x=>x.id===c.id);if(p)sum+=p.price*c.qty;return `<div class="box">${p?esc(p.name):'পণ্যটি আর নেই'} ${esc(c.size)} × ${+c.qty} <button onclick="cart.splice(${n},1);save();showCart()">বাদ</button></div>`}).join('');
+ m.innerHTML=rows?`${rows}<h3>পণ্যের দাম ৳${sum}</h3><div class="box"><input id="cn" placeholder="নাম"> <input id="ph" placeholder="01XXXXXXXXX"><br><textarea id="ad" placeholder="পূর্ণ ঠিকানা"></textarea><br><select id="ar"><option value="dhaka">ঢাকার ভেতরে +৳70</option><option value="out">ঢাকার বাইরে +৳130</option></select> <select id="py"><option value="COD">ক্যাশ অন ডেলিভারি</option><option value="bKash">bKash: ${BKASH}</option></select> <input id="tx" placeholder="TrxID"><br><button onclick="order()">অর্ডার করুন</button></div>`:'কার্ট খালি';
+}
+async function auth(){ok(await db.auth.signInWithPassword({email:val('em'),password:$('pw').value}));go('admin')}
+async function out(){await db.auth.signOut();go('shop')}
+async function order(){
+ const no=ok(await db.rpc('place_order',{cart,area:val('ar'),cname:val('cn'),cphone:val('ph'),addr:val('ad'),pay:val('py'),trx:val('tx')}));
+ cart=[];save();alert('অর্ডার সম্পন্ন। অর্ডার নম্বর #'+no);go('shop');
+}
+async function showOrders(){
+ let q=db.from('orders').select().order('id',{ascending:false});
+ const o=ok(await q);
+ const rows=o.map(r=>`<div class="box"><b>#${r.id} ${esc(r.status)}</b> ৳${r.total} ${esc(r.pay)} ${esc(r.trx)}<br>${r.items.map(i=>esc(`${i.name} ${i.size} × ${i.qty}`)).join('<br>')}<br>${esc(r.name)}, ${esc(r.phone)}, ${esc(r.address)}<br><select onchange="status(${r.id},this.value)">${['Pending','Confirmed','Shipped','Delivered','Cancelled'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select></div>`).join('');
+ const x=items.find(p=>p.id===edit)||{};
+ m.innerHTML=`<p class="box">মোট অর্ডার ${o.length} | ডেলিভারি বিক্রি ৳${o.filter(r=>r.status==='Delivered').reduce((a,r)=>a+r.total,0)}</p><div class="box"><input id="n" placeholder="নাম" value="${esc(x.name)}"> <select id="c"><option value="churi">চুড়ি</option><option value="jama" ${x.cat==='jama'?'selected':''}>জামা</option></select> <input id="pr" type="number" placeholder="দাম" value="${x.price??''}"> <input id="st" type="number" placeholder="স্টক" value="${x.stock??''}"> <input id="sz" placeholder="সাইজ: M,L" value="${esc(x.sizes)}"> <input id="f" type="file" accept="image/*"> <button onclick="saveP()">সেভ</button></div>${items.map(p=>`<div class="box">${esc(p.name)} ৳${p.price} স্টক ${p.stock} <button onclick="edit=${p.id};go('admin')">এডিট</button> <button onclick="del(${p.id})">মুছুন</button></div>`).join('')}<h3>অর্ডার</h3>${rows}`;
+}
+async function saveP(){
+ const row={name:val('n'),cat:val('c'),price:+val('pr'),stock:+val('st'),sizes:val('sz')}, f=$('f').files[0];
+ if(!row.name)return alert('নাম দিন');
+ if(f){const path=Date.now()+'.'+f.name.split('.').pop();ok(await db.storage.from('images').upload(path,f));row.img=db.storage.from('images').getPublicUrl(path).data.publicUrl}
+ ok(edit?await db.from('products').update(row).eq('id',edit):await db.from('products').insert(row));
+ edit=null;go('admin');
+}
+async function del(id){ok(await db.from('products').update({active:false}).eq('id',id));go('admin')}
+async function status(o,s){ok(await db.rpc('set_status',{o,s}));go('admin')}
+go(location.hash==='#admin'?'admin':'shop').catch(()=>m.textContent='Supabase URL আর key ঠিক আছে কিনা দেখুন');
+</script></html>
