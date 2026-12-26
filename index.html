@@ -13,7 +13,7 @@ button{font:inherit;background:#b4235a;color:#fff;border:0;border-radius:6px;pad
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
 <script>
 // এই তিনটি বসান
-const URL_='YOUR_SUPABASE_URL', KEY='YOUR_PUBLISHABLE_KEY', BKASH='01XXXXXXXXX';
+const URL_='https://eshznziavqydhbssfdwu.supabase.co', KEY='sb_publishable_S_QyvLfBN6oHE9tbuC9ysg_9uBCE1Zf', BKASH='01965857079';
 const db=supabase.createClient(URL_,KEY), m=document.getElementById('m');
 let user=null, admin=false, items=[], cart=[], page='shop', edit=null;
 try{cart=JSON.parse(localStorage.getItem('cart'))||[]}catch(e){}
