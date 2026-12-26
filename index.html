@@ -8,6 +8,12 @@ header b{color:#fff;font-size:26px;margin-right:auto}main{max-width:1050px;margi
 img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
 input,select,textarea{font:inherit;padding:8px;margin:4px 0;border:1px solid #9bb8ae;border-radius:6px;max-width:100%;box-sizing:border-box}
 button{font:inherit;background:#b4235a;color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:#0f5c4a;color:#fff;border-radius:12px;padding:14px}.stat b{display:block;font-size:28px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end}.form label{display:grid;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}.row .info{flex:1;min-width:160px}.row img{width:64px;height:64px}
+.badge{padding:3px 10px;border-radius:20px;font-size:13px;background:#fff0c2}
+.Confirmed{background:#dbeafe}.Shipped{background:#ede2ff}.Delivered{background:#d5f2de}.Cancelled{background:#fbdcdc}
 </style>
 <header><b>Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
@@ -50,9 +56,13 @@ async function order(){
 async function showOrders(){
  let q=db.from('orders').select().order('id',{ascending:false});
  const o=ok(await q);
- const rows=o.map(r=>`<div class="box"><b>#${r.id} ${esc(r.status)}</b> ৳${r.total} ${esc(r.pay)} ${esc(r.trx)}<br>${r.items.map(i=>esc(`${i.name} ${i.size} × ${i.qty}`)).join('<br>')}<br>${esc(r.name)}, ${esc(r.phone)}, ${esc(r.address)}<br><select onchange="status(${r.id},this.value)">${['Pending','Confirmed','Shipped','Delivered','Cancelled'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select></div>`).join('');
  const x=items.find(p=>p.id===edit)||{};
- m.innerHTML=`<p class="box">মোট অর্ডার ${o.length} | ডেলিভারি বিক্রি ৳${o.filter(r=>r.status==='Delivered').reduce((a,r)=>a+r.total,0)}</p><div class="box"><input id="n" placeholder="নাম" value="${esc(x.name)}"> <select id="c"><option value="churi">চুড়ি</option><option value="jama" ${x.cat==='jama'?'selected':''}>জামা</option></select> <input id="pr" type="number" placeholder="দাম" value="${x.price??''}"> <input id="st" type="number" placeholder="স্টক" value="${x.stock??''}"> <input id="sz" placeholder="সাইজ: M,L" value="${esc(x.sizes)}"> <input id="f" type="file" accept="image/*"> <button onclick="saveP()">সেভ</button></div>${items.map(p=>`<div class="box">${esc(p.name)} ৳${p.price} স্টক ${p.stock} <button onclick="edit=${p.id};go('admin')">এডিট</button> <button onclick="del(${p.id})">মুছুন</button></div>`).join('')}<h3>অর্ডার</h3>${rows}`;
+ const stat=(t,v)=>`<div class="stat">${t}<b>${v}</b></div>`;
+ const field=(t,id,type,v)=>`<label>${t}<input id="${id}" type="${type}" value="${esc(v)}"></label>`;
+ m.innerHTML=`<div class="stats">${stat('মোট অর্ডার',o.length)}${stat('নতুন অর্ডার',o.filter(r=>r.status==='Pending').length)}${stat('ডেলিভারি বিক্রি','৳'+o.filter(r=>r.status==='Delivered').reduce((s,r)=>s+r.total,0))}${stat('মোট পণ্য',items.length)}</div>
+ <div class="box"><h3>${edit?'পণ্য এডিট করুন':'নতুন পণ্য যোগ করুন'}</h3><div class="form">${field('নাম','n','text',x.name)}<label>ধরন<select id="c"><option value="churi">চুড়ি</option><option value="jama" ${x.cat==='jama'?'selected':''}>জামা</option></select></label>${field('দাম (৳)','pr','number',x.price)}${field('স্টক','st','number',x.stock)}${field('সাইজ (কমা দিয়ে)','sz','text',x.sizes)}<label>ছবি<input id="f" type="file" accept="image/*"></label><button onclick="saveP()">সেভ করুন</button>${edit?`<button onclick="edit=null;go('admin')">বাতিল</button>`:''}</div></div>
+ <h3>পণ্য</h3>${items.map(p=>`<div class="box row">${p.img?`<img src="${esc(p.img)}" alt="">`:''}<div class="info"><b>${esc(p.name)}</b><br>৳${p.price}, স্টক ${p.stock}</div><button onclick="edit=${p.id};go('admin')">এডিট</button><button onclick="if(this.dataset.sure){del(${p.id})}else{this.dataset.sure=1;this.textContent='নিশ্চিত?'}">মুছুন</button></div>`).join('')}
+ <h3>অর্ডার</h3>${o.map(r=>`<div class="box row"><div class="info"><b>#${r.id}</b> <span class="badge ${esc(r.status)}">${esc(r.status)}</span><br>${r.items.map(i=>esc(`${i.name} ${i.size} × ${i.qty}`)).join('<br>')}<br>${esc(r.name)}, <a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>, ${esc(r.address)}<br><b>৳${r.total}</b> ${esc(r.pay)} ${esc(r.trx)}</div><select onchange="status(${r.id},this.value)">${['Pending','Confirmed','Shipped','Delivered','Cancelled'].map(s=>`<option ${s===r.status?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'<p>এখনো কোনো অর্ডার নেই</p>'}`;
 }
 async function saveP(){
  const row={name:val('n'),cat:val('c'),price:+val('pr'),stock:+val('st'),sizes:val('sz')}, f=$('f').files[0];
