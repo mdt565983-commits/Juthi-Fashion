@@ -21,7 +21,7 @@ button{font:inherit;background:#b4235a;color:#fff;border:0;border-radius:6px;pad
 #buy{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;z-index:20;padding:14px 26px;border-radius:40px;box-shadow:0 6px 18px #0005;font-weight:bold;white-space:nowrap}
 #buy[hidden]{display:none}main{padding-bottom:130px}
 </style>
-<header><b>Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট<span id="cc"></span></button><button onclick="install()" id="ins">অ্যাপ ইনস্টল</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
+<header><b onclick="secret()">Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট<span id="cc"></span></button><button onclick="install()" id="ins">অ্যাপ ইনস্টল</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
 <button id="buy" onclick="go('cart')" hidden></button>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
 <script>
@@ -100,5 +100,8 @@ async function install(){
  if(prompter){prompter.prompt();prompter=null}
  else alert('Android: Chrome এর ⋮ মেনু থেকে "Add to Home screen" চাপুন।\niPhone: Safari এর Share থেকে "Add to Home Screen" চাপুন।');
 }
+let taps=0,tapTimer;
+function secret(){clearTimeout(tapTimer);tapTimer=setTimeout(()=>taps=0,2000);if(++taps>=5){taps=0;go('admin')}}
+addEventListener('hashchange',()=>{if(location.hash==='#admin')go('admin')});
 go(location.hash==='#admin'?'admin':'shop').catch(()=>m.textContent='Supabase URL আর key ঠিক আছে কিনা দেখুন');
 </script></html>
