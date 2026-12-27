@@ -1,4 +1,5 @@
 <!doctype html><html lang="bn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Juthi Fashion</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f5c4a"><link rel="apple-touch-icon" href="icon-192.png">
 <style>
 body{margin:0;font-family:sans-serif;background:#fbfdfb;color:#17302a}
 header{background:#0f5c4a;padding:14px 4%;display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-bottom:8px dotted #e8b634}
@@ -17,7 +18,7 @@ button{font:inherit;background:#b4235a;color:#fff;border:0;border-radius:6px;pad
 .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.tabs button{background:#e3efea;color:#17302a}.tabs button.on{background:#0f5c4a;color:#fff}
 .slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin-bottom:14px}.slides img{flex:0 0 100%;aspect-ratio:5/2;scroll-snap-align:start}
 </style>
-<header><b>Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
+<header><b>Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট</button><button onclick="install()" id="ins">অ্যাপ ইনস্টল</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
 <script>
 // এই তিনটি বসান
@@ -85,5 +86,14 @@ async function saveP(){
 }
 async function del(id){ok(await db.from('products').update({active:false}).eq('id',id));go('admin')}
 async function status(o,s){ok(await db.rpc('set_status',{o,s}));go('admin')}
+let prompter=null;
+if(matchMedia('(display-mode: standalone)').matches)$('ins').hidden=true;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();prompter=e});
+addEventListener('appinstalled',()=>$('ins').hidden=true);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+async function install(){
+ if(prompter){prompter.prompt();prompter=null}
+ else alert('Android: Chrome এর ⋮ মেনু থেকে "Add to Home screen" চাপুন।\niPhone: Safari এর Share থেকে "Add to Home Screen" চাপুন।');
+}
 go(location.hash==='#admin'?'admin':'shop').catch(()=>m.textContent='Supabase URL আর key ঠিক আছে কিনা দেখুন');
 </script></html>
