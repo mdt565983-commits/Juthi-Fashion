@@ -17,8 +17,12 @@ button{font:inherit;background:#b4235a;color:#fff;border:0;border-radius:6px;pad
 .Confirmed{background:#dbeafe}.Shipped{background:#ede2ff}.Delivered{background:#d5f2de}.Cancelled{background:#fbdcdc}
 .tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.tabs button{background:#e3efea;color:#17302a}.tabs button.on{background:#0f5c4a;color:#fff}
 .slides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin-bottom:14px}.slides img{flex:0 0 100%;aspect-ratio:5/2;scroll-snap-align:start}
+#cc:not(:empty){background:#e8b634;color:#17302a;border-radius:20px;padding:0 7px;margin-left:6px;font-weight:bold}
+#buy{position:fixed;left:50%;transform:translateX(-50%);bottom:64px;z-index:20;padding:14px 26px;border-radius:40px;box-shadow:0 6px 18px #0005;font-weight:bold;white-space:nowrap}
+#buy[hidden]{display:none}main{padding-bottom:130px}
 </style>
-<header><b>Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট</button><button onclick="install()" id="ins">অ্যাপ ইনস্টল</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
+<header><b>Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট<span id="cc"></span></button><button onclick="install()" id="ins">অ্যাপ ইনস্টল</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
+<button id="buy" onclick="go('cart')" hidden></button>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
 <script>
 // এই তিনটি বসান
@@ -28,10 +32,11 @@ let user=null, admin=false, items=[], cart=[], page='shop', edit=null, tab='dash
 try{cart=JSON.parse(localStorage.getItem('cart'))||[]}catch(e){}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const $=id=>document.getElementById(id), val=id=>$(id).value.trim();
-const save=()=>{try{localStorage.setItem('cart',JSON.stringify(cart))}catch(e){}};
+function count(){const n=cart.reduce((s,c)=>s+c.qty,0);$('cc').textContent=n||'';$('buy').textContent=`এখনই কিনুন (${n})`;$('buy').hidden=!n||page==='cart'||page==='admin'||page==='login'}
+const save=()=>{count();try{localStorage.setItem('cart',JSON.stringify(cart))}catch(e){}};
 const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
 async function go(p){
- page=p;
+ page=p;count();
  user=(await db.auth.getSession()).data.session?.user||null;
  admin=user?ok(await db.rpc('is_admin')):false;
  $('nav').innerHTML=user?`${admin?`<button onclick="go('admin')">অ্যাডমিন</button>`:''} <button onclick="out()">লগআউট</button>`:'';
@@ -43,9 +48,9 @@ async function go(p){
  if(p==='admin'){if(admin)await showOrders();else go('login')}
 }
 function list(s){
- $('g').innerHTML=items.filter(p=>(p.name+(p.cat==='churi'?' চুড়ি':' জামা')).toLowerCase().includes(s.toLowerCase())).map(p=>`<div class="box">${p.img?`<img src="${esc(p.img)}" alt="">`:''}<h3>${esc(p.name)}</h3><b>৳${p.price}</b><br>${p.stock<1?'স্টক শেষ':`${p.sizes?`<select id="s${p.id}">${p.sizes.split(',').map(z=>`<option>${esc(z.trim())}</option>`).join('')}</select>`:''} <button onclick="add(${p.id})">কার্টে নিন</button>`}</div>`).join('')||'কোনো পণ্য নেই';
+ $('g').innerHTML=items.filter(p=>(p.name+(p.cat==='churi'?' চুড়ি':' জামা')).toLowerCase().includes(s.toLowerCase())).map(p=>`<div class="box">${p.img?`<img src="${esc(p.img)}" alt="">`:''}<h3>${esc(p.name)}</h3><b>৳${p.price}</b><br>${p.stock<1?'স্টক শেষ':`${p.sizes?`<select id="s${p.id}">${p.sizes.split(',').map(z=>`<option>${esc(z.trim())}</option>`).join('')}</select>`:''} <button onclick="add(${p.id})">কার্টে নিন</button> <button onclick="add(${p.id},true)">এখনই কিনুন</button>`}</div>`).join('')||'কোনো পণ্য নেই';
 }
-function add(id){const size=$('s'+id)?.value||'';const c=cart.find(x=>x.id===id&&x.size===size);c?c.qty++:cart.push({id,size,qty:1});save();alert('কার্টে যোগ হয়েছে')}
+function add(id,now){const size=$('s'+id)?.value||'';const c=cart.find(x=>x.id===id&&x.size===size);c?c.qty++:cart.push({id,size,qty:1});save();now?go('cart'):alert('কার্টে যোগ হয়েছে')}
 function showCart(){
  let sum=0;
  const rows=cart.map((c,n)=>{const p=items.find(x=>x.id===c.id);if(p)sum+=p.price*c.qty;return `<div class="box">${p?esc(p.name):'পণ্যটি আর নেই'} ${esc(c.size)} × ${+c.qty} <button onclick="cart.splice(${n},1);save();showCart()">বাদ</button></div>`}).join('');
