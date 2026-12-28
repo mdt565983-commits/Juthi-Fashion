@@ -29,11 +29,27 @@ button{font:inherit;background:#b4235a;color:#fff;border:0;border-radius:6px;pad
 </style>
 <header><b onclick="secret()">Juthi Fashion</b><button onclick="go('shop')">দোকান</button><button onclick="go('cart')">কার্ট<span id="cc"></span></button><button onclick="install()" id="ins">অ্যাপ ইনস্টল</button><span id="nav"></span></header><main id="m">লোড হচ্ছে...</main>
 <button id="buy" onclick="go('cart')" hidden></button>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
 <script>
-// এই তিনটি বসান
-const URL_='https://eshznziavqydhbssfdwu.supabase.co', KEY='sb_publishable_S_QyvLfBN6oHE9tbuC9ysg_9uBCE1Zf', BKASH='01965857079';
-const db=supabase.createClient(URL_,KEY), m=document.getElementById('m');
+const BKASH='01965857079';
+const token=()=>{try{return localStorage.getItem('token')}catch(e){return null}};
+async function call(op,d){
+ try{const r=await fetch('/api',{method:'POST',body:JSON.stringify({op,d,t:token()})}),j=await r.json();return r.ok?{data:j.data}:{error:{message:j.error}}}
+ catch(e){return {error:{message:'সার্ভারে সমস্যা'}}}
+}
+const urls={};
+const db={
+ auth:{getSession:async()=>({data:{session:token()?{user:{}}:null}}),
+  signInWithPassword:async d=>{const r=await call('login',d);if(!r.error)localStorage.setItem('token',r.data);return r},
+  signOut:async()=>localStorage.removeItem('token')},
+ rpc:(op,d)=>call(op,d),
+ from(t){let op='list',row,id;const q={select:()=>q,order:()=>q,eq:(k,v)=>{if(k==='id')id=v;return q},
+  insert:r=>{op='save';row=r;return q},update:r=>{op='save';row=r;return q},delete:()=>{op='delete';return q},
+  then:(a,b)=>call(op,{t,row,id}).then(a,b)};return q},
+ storage:{from:()=>({getPublicUrl:p=>({data:{publicUrl:urls[p]}}),
+  upload:async(p,f)=>{const data=await new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.readAsDataURL(f)});
+   const r=await call('upload',{data,type:f.type});urls[p]=r.data;return r}})}
+};
+const m=document.getElementById('m');
 let user=null, admin=false, items=[], cart=[], page='shop', edit=null, tab='dash', banners=[];
 try{cart=JSON.parse(localStorage.getItem('cart'))||[]}catch(e){}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -129,5 +145,5 @@ async function install(){
 let taps=0,tapTimer;
 function secret(){clearTimeout(tapTimer);tapTimer=setTimeout(()=>taps=0,2000);if(++taps>=5){taps=0;go('admin')}}
 addEventListener('hashchange',()=>{if(location.hash==='#admin')go('admin')});
-go(location.hash==='#admin'?'admin':'shop').catch(()=>m.textContent='Supabase URL আর key ঠিক আছে কিনা দেখুন');
+go(location.hash==='#admin'?'admin':'shop').catch(()=>m.textContent='সার্ভারে সমস্যা, একটু পরে চেষ্টা করুন');
 </script></html>
