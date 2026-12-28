@@ -41,13 +41,26 @@ const $=id=>document.getElementById(id), val=id=>$(id).value.trim();
 function count(){const n=cart.reduce((s,c)=>s+c.qty,0);$('cc').textContent=n||'';$('buy').textContent=`এখনই কিনুন (${n})`;$('buy').hidden=!n||page==='cart'||page==='admin'||page==='login'}
 const save=()=>{count();try{localStorage.setItem('cart',JSON.stringify(cart))}catch(e){}};
 const ok=r=>{if(r.error){alert(r.error.message);throw r.error}return r.data};
-async function go(p){
- page=p;count();
- user=(await db.auth.getSession()).data.session?.user||null;
+try{const c=JSON.parse(localStorage.getItem('data'));if(c){items=c[0];banners=c[1]}}catch(e){}
+let seen=false;
+async function load(){
+ const [s,pr,bn]=await Promise.all([db.auth.getSession(),db.from('products').select().eq('active',true).order('id',{ascending:false}),db.from('banners').select().order('id',{ascending:false})]);
+ user=s.data.session?.user||null;
+ items=ok(pr);banners=bn.data||[];seen=true;
+ try{localStorage.setItem('data',JSON.stringify([items,banners]))}catch(e){}
  admin=user?ok(await db.rpc('is_admin')):false;
  $('nav').innerHTML=user?`${admin?`<button onclick="go('admin')">অ্যাডমিন</button>`:''} <button onclick="out()">লগআউট</button>`:'';
- items=ok(await db.from('products').select().eq('active',true).order('id',{ascending:false}));
- banners=(await db.from('banners').select().order('id',{ascending:false})).data||[];
+}
+async function go(p){
+ page=p;count();
+ const early=p==='login'||((p==='shop'||p==='cart')&&(seen||items.length));
+ const before=JSON.stringify([items,banners]);
+ if(early)render(p);else m.textContent='লোড হচ্ছে...';
+ await load();
+ if(page!==p)return;
+ if(!early||(p!=='login'&&before!==JSON.stringify([items,banners])))await render(p);
+}
+async function render(p){
  if(p==='shop'){m.innerHTML=`${banners.length?`<div class="slides">${banners.map(b=>`<img src="${esc(b.img)}" alt="ব্যানার">`).join('')}</div>`:''}<input placeholder="পণ্য খুঁজুন" oninput="list(this.value)"><div class="grid" id="g"></div>`;list('')}
  if(p==='login')m.innerHTML=`<div class="login"><div class="login-top"><img src="icon-192.png" alt=""><h2>অ্যাডমিন লগইন</h2></div>
  <div class="login-body" onkeydown="if(event.key==='Enter'&&event.target.tagName==='INPUT')auth()"><label>ইমেইল<input id="em" type="email" autocomplete="username"></label><label>পাসওয়ার্ড<input id="pw" type="password" autocomplete="current-password"></label>
@@ -56,7 +69,7 @@ async function go(p){
  if(p==='admin'){if(admin)await showOrders();else go('login')}
 }
 function list(s){
- $('g').innerHTML=items.filter(p=>(p.name+(p.cat==='churi'?' চুড়ি':' জামা')).toLowerCase().includes(s.toLowerCase())).map(p=>`<div class="box">${p.img?`<img src="${esc(p.img)}" alt="">`:''}<h3>${esc(p.name)}</h3><b>৳${p.price}</b><br>${p.stock<1?'স্টক শেষ':`${p.sizes?`<select id="s${p.id}">${p.sizes.split(',').map(z=>`<option>${esc(z.trim())}</option>`).join('')}</select>`:''} <button onclick="add(${p.id})">কার্টে নিন</button> <button onclick="add(${p.id},true)">এখনই কিনুন</button>`}</div>`).join('')||'কোনো পণ্য নেই';
+ $('g').innerHTML=items.filter(p=>(p.name+(p.cat==='churi'?' চুড়ি':' জামা')).toLowerCase().includes(s.toLowerCase())).map(p=>`<div class="box">${p.img?`<img loading="lazy" decoding="async" src="${esc(p.img)}" alt="">`:''}<h3>${esc(p.name)}</h3><b>৳${p.price}</b><br>${p.stock<1?'স্টক শেষ':`${p.sizes?`<select id="s${p.id}">${p.sizes.split(',').map(z=>`<option>${esc(z.trim())}</option>`).join('')}</select>`:''} <button onclick="add(${p.id})">কার্টে নিন</button> <button onclick="add(${p.id},true)">এখনই কিনুন</button>`}</div>`).join('')||'কোনো পণ্য নেই';
 }
 function add(id,now){const size=$('s'+id)?.value||'';const c=cart.find(x=>x.id===id&&x.size===size);c?c.qty++:cart.push({id,size,qty:1});save();now?go('cart'):alert('কার্টে যোগ হয়েছে')}
 function showCart(){
@@ -85,15 +98,20 @@ async function showOrders(){
  m.innerHTML=`<div class="tabs">${Object.entries(tabs).map(([k,v])=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';go('admin')">${v[0]}</button>`).join('')}</div>${tabs[tab][1]}`;
 }
 async function addBanner(){
- const f=$('bf').files[0];if(!f)return alert('ছবি দিন');
- const path='banner-'+Date.now()+'.'+f.name.split('.').pop();ok(await db.storage.from('images').upload(path,f));
+ let f=$('bf').files[0];if(!f)return alert('ছবি দিন');f=await shrink(f);
+ const path='banner-'+Date.now()+'.'+f.name.split('.').pop();ok(await db.storage.from('images').upload(path,f,{cacheControl:'31536000'}));
  ok(await db.from('banners').insert({img:db.storage.from('images').getPublicUrl(path).data.publicUrl}));go('admin');
 }
 async function delBanner(id){ok(await db.from('banners').delete().eq('id',id));go('admin')}
+async function shrink(f){
+ try{const i=await createImageBitmap(f),k=Math.min(1,1000/i.width,1000/i.height),c=document.createElement('canvas');
+ c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);
+ const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.8));return b&&b.size<f.size?new File([b],'p.jpg',{type:'image/jpeg'}):f}catch(e){return f}
+}
 async function saveP(){
- const row={name:val('n'),cat:val('c'),price:+val('pr'),stock:+val('st'),sizes:val('sz')}, f=$('f').files[0];
+ const row={name:val('n'),cat:val('c'),price:+val('pr'),stock:+val('st'),sizes:val('sz')}, f=$('f').files[0]&&await shrink($('f').files[0]);
  if(!row.name)return alert('নাম দিন');
- if(f){const path=Date.now()+'.'+f.name.split('.').pop();ok(await db.storage.from('images').upload(path,f));row.img=db.storage.from('images').getPublicUrl(path).data.publicUrl}
+ if(f){const path=Date.now()+'.'+f.name.split('.').pop();ok(await db.storage.from('images').upload(path,f,{cacheControl:'31536000'}));row.img=db.storage.from('images').getPublicUrl(path).data.publicUrl}
  ok(edit?await db.from('products').update(row).eq('id',edit):await db.from('products').insert(row));
  edit=null;go('admin');
 }
